@@ -7,6 +7,7 @@ export const CONTRACT_ADDRESS =
 const ABI = [
   "function relayer() view returns (address)",
   "function getBatch(string batchId) view returns ((string productName, string origin, string currentLocation, string status, string currentCustodian, uint256 createdAt, bool exists))",
+  "function getTransferHistory(string batchId) view returns ((string fromLocation, string toLocation, string status, uint256 timestamp, string operatorId, string fromCustodian, string toCustodian)[])",
   "function registerBatch(string batchId, string productName, string origin, string custodianId)",
   "function recordTransfer(string batchId, string operatorId, string currentCustodian, string toLocation, string status, string newCustodian, uint256 expectedNonce)",
   "function transferNonces(string batchId) view returns (uint256)"
@@ -151,6 +152,29 @@ export async function parseBody(request) {
   }
 
   return body;
+}
+
+export async function getReadContract() {
+  const rpcUrl = process.env.SEPOLIA_RPC_URL;
+
+  if (!rpcUrl || !CONTRACT_ADDRESS) {
+    throw new Error("Backend read configuration is incomplete.");
+  }
+
+  const provider = new JsonRpcProvider(rpcUrl);
+  const network = await provider.getNetwork();
+
+  if (network.chainId !== 11155111n) {
+    throw new Error("Backend RPC must connect to Sepolia.");
+  }
+
+  const contract = new Contract(
+    CONTRACT_ADDRESS,
+    ABI,
+    provider
+  );
+
+  return { provider, contract };
 }
 
 export async function getWriteContract() {

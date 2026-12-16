@@ -1,7 +1,3 @@
-const CONTRACT_ADDRESS = "0x8e1cb0586cCeFdD987eccb8F0195dE2474809370";
-const SEPOLIA_CHAIN_ID = 11155111n;
-const SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
-
 const ORGANIZATION_NAMES = {
   "green-valley-farms": "Green Valley Farms",
   "freshroute-distribution": "FreshRoute Distribution",
@@ -15,9 +11,6 @@ const registerForm = document.querySelector("#registerForm");
 const transferForm = document.querySelector("#transferForm");
 const trackForm = document.querySelector("#trackForm");
 
-let readProvider;
-let readContract;
-let contractAbi;
 
 function organizationName(organizationId) {
   return ORGANIZATION_NAMES[organizationId] || organizationId;
@@ -59,56 +52,20 @@ function readableError(error) {
 
 async function initializeReadAccess() {
   try {
-    if (!ethers.isAddress(CONTRACT_ADDRESS)) {
-      readContract = null;
-      walletStatus.textContent =
-        "Sepolia testnet · Contract unavailable";
+    await sendBackendRequest("read-batch", {
+      action: "health"
+    });
 
-      showNotice(
-        "The Tracknyll interface is ready. Blockchain lookup will become available after the new contract is deployed.",
-        "info"
-      );
-      return;
-    }
-
-    const response = await fetch("./TraceLayer.json");
-
-    if (!response.ok) {
-      throw new Error("Could not load the contract ABI file.");
-    }
-
-    const artifact = await response.json();
-    contractAbi = artifact.abi;
-
-    readProvider = new ethers.JsonRpcProvider(SEPOLIA_RPC_URL);
-    const network = await readProvider.getNetwork();
-
-    if (network.chainId !== SEPOLIA_CHAIN_ID) {
-      throw new Error("The configured RPC is not connected to Sepolia.");
-    }
-
-    const code = await readProvider.getCode(CONTRACT_ADDRESS);
-
-    if (code === "0x") {
-      throw new Error("No contract was found at the configured Sepolia address.");
-    }
-
-    readContract = new ethers.Contract(
-      CONTRACT_ADDRESS,
-      contractAbi,
-      readProvider
-    );
-
-    walletStatus.textContent =
-      "Sepolia testnet · Connected";
+    walletStatus.textContent = "Sepolia testnet · Connected";
 
     showNotice(
       "Connected to the Tracknyll contract on Sepolia.",
       "success"
     );
   } catch (error) {
-    readContract = null;
-    walletStatus.textContent = "Sepolia testnet · Connection unavailable";
+    walletStatus.textContent =
+      "Sepolia testnet · Connection unavailable";
+
     showNotice(readableError(error), "error");
   }
 }
@@ -188,9 +145,7 @@ registerForm.addEventListener("submit", async (event) => {
       "success"
     );
 
-    if (readContract) {
-      await lookupBatch(payload.batchId);
-    }
+    await lookupBatch(payload.batchId);
   });
 });
 
@@ -221,9 +176,7 @@ transferForm.addEventListener("submit", async (event) => {
       "success"
     );
 
-    if (readContract) {
-      await lookupBatch(payload.batchId);
-    }
+    await lookupBatch(payload.batchId);
   });
 });
 
@@ -241,21 +194,15 @@ trackForm.addEventListener("submit", async (event) => {
 
 // LOOK UP BATCH AND HISTORY
 async function lookupBatch(batchId) {
-  if (!readContract) {
-    throw new Error(
-      "Public blockchain lookup is waiting for the new Sepolia contract deployment."
-    );
-  }
-
   batchResult.hidden = false;
   batchResult.innerHTML = '<p class="empty-history">Loading batch history…</p>';
 
   try {
-    const [batch, transfers, nonce] = await Promise.all([
-      readContract.getBatch(batchId),
-      readContract.getTransferHistory(batchId),
-      readContract.transferNonces(batchId)
-    ]);
+    const result = await sendBackendRequest("read-batch", {
+      batchId
+    });
+
+    const { batch, transfers, nonce } = result;
 
     if (!batch.exists) {
       throw new Error("No batch with that ID was found on Sepolia.");
